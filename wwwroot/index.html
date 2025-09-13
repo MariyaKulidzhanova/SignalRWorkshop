@@ -136,50 +136,7 @@
       m.scrollTop = m.scrollHeight;
     };
 
-    // SignalR connection
-    const connection = new signalR.HubConnectionBuilder()
-      .withUrl("/voteHub")
-      .withAutomaticReconnect()
-      .build();
-
-    connection.on("UpdateCounts", (counts) => {
-      // counts может прийти как объект с ключами "A","B","C"
-      setCounts(counts);
-    });
-
-    connection.on("ReceiveMessage", (user, text) => {
-      appendMsg(`${user}: ${text}`);
-    });
-
-    async function start() {
-      try {
-        await connection.start();
-        appendMsg("✅ Подключено к SignalR");
-      } catch (err) {
-        appendMsg("Ошибка подключения: " + err);
-        setTimeout(start, 2000);
-      }
-    }
-    start();
-
-    // Кнопки голосования
-    document.getElementById("btnA").onclick = () => connection.invoke("SendVote", "A");
-    document.getElementById("btnB").onclick = () => connection.invoke("SendVote", "B");
-    document.getElementById("btnC").onclick = () => connection.invoke("SendVote", "C");
-
-    // Чат
-    document.getElementById("sendBtn").onclick = () => {
-      const user = document.getElementById("user").value || "Гость";
-      const text = document.getElementById("messageInput").value.trim();
-      if (!text) return;
-      connection.invoke("SendMessage", user, text);
-      document.getElementById("messageInput").value = "";
-    };
-
-    // Enter отправка
-    document.getElementById("messageInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") document.getElementById("sendBtn").click();
-    });
+	// TODO: add signalr
   </script>
 </body>
 </html>
