@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Голосовалка — SignalR Workshop</title>
+  <style>
+    :root{
+      --bg:#f5f7fb;
+      --card:#ffffff;
+      --accent:#5b9df9;
+      --accent2:#27c6a7;
+      --accent3:#ff7373;
+      --muted:#6b7280;
+    }
+    body{font-family:Inter, Arial, sans-serif;background:var(--bg);margin:0;padding:24px;display:flex;justify-content:center}
+    .wrap{width:100%;max-width:980px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:4px 0 0;color:var(--muted)}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(20,30,60,0.06);margin-bottom:14px}
+    .buttons{display:flex;gap:12px;flex-wrap:wrap}
+    .vote-btn{
+      flex:1;
+      min-width:150px;
+      padding:16px 18px;
+      border-radius:12px;
+      border:0;
+      cursor:pointer;
+      font-size:18px;
+      font-weight:600;
+      color:white;
+      box-shadow:0 6px 14px rgba(50,60,80,0.08);
+      transition:transform .08s ease, box-shadow .08s ease;
+      display:inline-flex;align-items:center;gap:12px;justify-content:center;
+    }
+    .vote-btn:active{transform:translateY(1px);box-shadow:0 3px 8px rgba(0,0,0,0.06)}
+    .btn-a{background:linear-gradient(180deg,var(--accent), #3c7be7)}
+    .btn-b{background:linear-gradient(180deg,var(--accent2), #13b996)}
+    .btn-c{background:linear-gradient(180deg,var(--accent3), #ff5b5b)}
+    .counts{display:flex;gap:12px;margin-top:12px;align-items:center}
+    .count-item{flex:1;background:#f3f6fb;padding:10px;border-radius:10px;text-align:center}
+    .count-item b{display:block;font-size:20px}
+    .progress{height:10px;background:#e6eefc;border-radius:999px;overflow:hidden;margin-top:8px}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,#3c7be7,#13b996);width:0%}
+    /* Chat */
+    .chat{display:flex;gap:12px}
+    .messages{flex:1;min-height:140px;max-height:240px;overflow:auto;padding:12px;background:#fafcff;border-radius:8px;border:1px solid #eef3ff}
+    .controls{width:320px;display:flex;flex-direction:column;gap:8px}
+    input,button {font-family:inherit}
+    .row{display:flex;gap:8px}
+    input[type="text"]{flex:1;padding:10px;border-radius:8px;border:1px solid #dbe7ff}
+    .send{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:white;font-weight:600;cursor:pointer}
+    .meta{font-size:12px;color:var(--muted);margin-top:8px}
+    .msg{padding:6px 8px;border-radius:6px;margin-bottom:6px;background:linear-gradient(180deg,#ffffff,#f6fbff);border:1px solid #eef6ff}
+    .center{display:flex;justify-content:center;align-items:center}
+    @media(max-width:820px){
+      .chat{flex-direction:column}
+      .controls{width:100%}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Голосование в реальном времени + чат</h1>
+        <p class="lead">Нажмите кнопку, чтобы проголосовать; ваш голос увидят все подключённые участники.</p>
+      </div>
+      <div class="meta">SignalR • .NET</div>
+    </header>
+
+    <div class="card">
+      <div class="buttons">
+        <button id="btnA" class="vote-btn btn-a">Голос за A</button>
+        <button id="btnB" class="vote-btn btn-b">Голос за B</button>
+        <button id="btnC" class="vote-btn btn-c">Голос за C</button>
+      </div>
+
+      <div class="counts" style="margin-top:14px">
+        <div class="count-item">
+          <span style="color:#355bd8">A</span>
+          <b id="countA">0</b>
+          <div class="progress"><i id="barA" style="width:0%"></i></div>
+        </div>
+        <div class="count-item">
+          <span style="color:#0aa786">B</span>
+          <b id="countB">0</b>
+          <div class="progress"><i id="barB" style="width:0%"></i></div>
+        </div>
+        <div class="count-item">
+          <span style="color:#ff4b4b">C</span>
+          <b id="countC">0</b>
+          <div class="progress"><i id="barC" style="width:0%"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card chat">
+      <div class="messages" id="messages"></div>
+
+      <div class="controls">
+        <input id="user" type="text" placeholder="Ваше имя" value="Гость"/>
+        <div class="row">
+          <input id="messageInput" type="text" placeholder="Сообщение..." />
+          <button id="sendBtn" class="send">Отправить</button>
+        </div>
+        <div class="meta">Откройте страницу в нескольких вкладках/телефонах — всё синхронизировано.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SignalR CDN. Если нет интернета, положите локальную копию в wwwroot/lib/signalr.min.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.9/signalr.min.js"></script>
+  <script>
+    // UI helpers
+    const setCounts = (obj) => {
+      const a = obj["A"] ?? 0;
+      const b = obj["B"] ?? 0;
+      const c = obj["C"] ?? 0;
+      const total = Math.max(1, a + b + c);
+      document.getElementById("countA").textContent = a;
+      document.getElementById("countB").textContent = b;
+      document.getElementById("countC").textContent = c;
+      document.getElementById("barA").style.width = Math.round((a/total)*100) + "%";
+      document.getElementById("barB").style.width = Math.round((b/total)*100) + "%";
+      document.getElementById("barC").style.width = Math.round((c/total)*100) + "%";
+    };
+
+    const appendMsg = (text) => {
+      const m = document.getElementById("messages");
+      const d = document.createElement("div");
+      d.className = "msg";
+      d.textContent = text;
+      m.appendChild(d);
+      m.scrollTop = m.scrollHeight;
+    };
+
+    // SignalR connection
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl("/voteHub")
+      .withAutomaticReconnect()
+      .build();
+
+    connection.on("UpdateCounts", (counts) => {
+      // counts может прийти как объект с ключами "A","B","C"
+      setCounts(counts);
+    });
+
+    connection.on("ReceiveMessage", (user, text) => {
+      appendMsg(`${user}: ${text}`);
+    });
+
+    async function start() {
+      try {
+        await connection.start();
+        appendMsg("✅ Подключено к SignalR");
+      } catch (err) {
+        appendMsg("Ошибка подключения: " + err);
+        setTimeout(start, 2000);
+      }
+    }
+    start();
+
+    // Кнопки голосования
+    document.getElementById("btnA").onclick = () => connection.invoke("SendVote", "A");
+    document.getElementById("btnB").onclick = () => connection.invoke("SendVote", "B");
+    document.getElementById("btnC").onclick = () => connection.invoke("SendVote", "C");
+
+    // Чат
+    document.getElementById("sendBtn").onclick = () => {
+      const user = document.getElementById("user").value || "Гость";
+      const text = document.getElementById("messageInput").value.trim();
+      if (!text) return;
+      connection.invoke("SendMessage", user, text);
+      document.getElementById("messageInput").value = "";
+    };
+
+    // Enter отправка
+    document.getElementById("messageInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("sendBtn").click();
+    });
+  </script>
+</body>
+</html>
